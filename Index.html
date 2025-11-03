@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文本分类演示</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤖 文本真实性分类器</h1>
+            <p>基于 MisRoBÆRTa 深度学习模型</p>
+        </div>
+
+        <div class="content">
+            <div class="input-section">
+                <label for="textInput">📝 输入需要验证的声明：</label>
+                <textarea 
+                    id="textInput" 
+                    placeholder="例如：Says the unemployment rate has dropped to 3%"
+                ></textarea>
+                
+                <div class="button-group">
+                    <button class="btn-predict" onclick="predict()">
+                        🔍 开始分析
+                    </button>
+                    <button class="btn-clear" onclick="clearAll()">
+                        🗑️ 清除
+                    </button>
+                </div>
+            </div>
+
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p>正在分析中，请稍候...</p>
+            </div>
+
+            <div class="result" id="result">
+                <div class="result-header">
+                    <div>
+                        <div class="result-subtitle">预测结果</div>
+                        <div class="result-label" id="resultLabel">-</div>
+                    </div>
+                    <div class="result-confidence" id="resultConfidence">-</div>
+                </div>
+
+                <div class="probabilities">
+                    <div class="prob-title">📊 所有类别概率分布</div>
+                    <div id="probabilities"></div>
+                </div>
+            </div>
+
+            <div class="error" id="error"></div>
+
+            <div class="examples">
+                <h3>💡 示例声明（点击快速测试）</h3>
+                <span class="example-btn" onclick="setExample('Says the Annies List political group supports third-trimester abortions on demand.')">
+                    堕胎政策声明
+                </span>
+                <span class="example-btn" onclick="setExample('The unemployment rate has dropped to 5 percent.')">
+                    失业率声明
+                </span>
+                <span class="example-btn" onclick="setExample('Climate change is a hoax invented by China.')">
+                    气候变化声明
+                </span>
+                <span class="example-btn" onclick="setExample('Medicare for all would cost 32 trillion dollars.')">
+                    医保成本声明
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:3000/api/predict';
+
+        async function predict() {
+            const text = document.getElementById('textInput').value.trim();
+            
+            if (!text) {
+                showError('请输入需要分析的文本');
+                return;
+            }
+
+            // 显示加载状态
+            showLoading();
+            hideResult();
+            hideError();
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ text: text })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                if (data.error) {
+                    throw new Error(data.message || data.error);
+                }
+
+                displayResult(data);
+            } catch (error) {
+                console.error('Error:', error);
+                showError('预测失败: ' + error.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        function displayResult(data) {
+            document.getElementById('resultLabel').textContent = data.predicted_label;
+            document.getElementById('resultConfidence').textContent = data.confidence + '%';
+
+            // 显示概率分布
+            const probContainer = document.getElementById('probabilities');
+            probContainer.innerHTML = '';
+
+            // 按概率降序排列
+            const sortedProbs = Object.entries(data.probabilities)
+                .sort((a, b) => b[1] - a[1]);
+
+            sortedProbs.forEach(([label, prob]) => {
+                const item = document.createElement('div');
+                item.className = 'prob-item';
+                item.innerHTML = `
+                    <div class="prob-label">
+                        <span class="prob-label-name">${label}</span>
+                        <span class="prob-label-value">${prob.toFixed(2)}%</span>
+                    </div>
+                    <div class="prob-bar-container">
+                        <div class="prob-bar" style="width: ${prob}%"></div>
+                    </div>
+                `;
+                probContainer.appendChild(item);
+            });
+
+            showResult();
+        }
+
+        function setExample(text) {
+            document.getElementById('textInput').value = text;
+        }
+
+        function clearAll() {
+            document.getElementById('textInput').value = '';
+            hideResult();
+            hideError();
+        }
+
+        function showLoading() {
+            document.getElementById('loading').classList.add('active');
+            document.querySelector('.btn-predict').disabled = true;
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').classList.remove('active');
+            document.querySelector('.btn-predict').disabled = false;
+        }
+
+        function showResult() {
+            document.getElementById('result').classList.add('active');
+        }
+
+        function hideResult() {
+            document.getElementById('result').classList.remove('active');
+        }
+
+        function showError(message) {
+            const errorEl = document.getElementById('error');
+            errorEl.textContent = '❌ ' + message;
+            errorEl.classList.add('active');
+        }
+
+        function hideError() {
+            document.getElementById('error').classList.remove('active');
+        }
+
+        // 按 Enter 键提交（Ctrl+Enter 换行）
+        document.getElementById('textInput').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey) {
+                e.preventDefault();
+                predict();
+            }
+        });
+    </script>
+</body>
+</html>
